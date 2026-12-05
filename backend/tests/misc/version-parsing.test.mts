@@ -109,6 +109,26 @@ describe("mergeComposeImages", () => {
     expect(result[0]!.image).toBe("ghcr.io/existing/image");
   });
 
+  it("should name a single-service app's version after its compose image", () => {
+    const services = parseVersionString("2026.7.1");
+    const result = mergeComposeImages(services, {
+      cloudflared: "cloudflare/cloudflared",
+    });
+    expect(result).toEqual([
+      {
+        service: "cloudflared",
+        image: "cloudflare/cloudflared",
+        currentVersion: "2026.7.1",
+      },
+    ]);
+  });
+
+  it("should keep 'main' when the compose file has several images", () => {
+    const services = parseVersionString("v1.0");
+    const result = mergeComposeImages(services, { a: "a", b: "b" });
+    expect(result[0]!.service).toBe("main");
+  });
+
   it("should handle missing compose images gracefully", () => {
     const services = [
       { service: "unknown", image: "", currentVersion: "v1.0" },

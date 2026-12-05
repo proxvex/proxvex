@@ -64,6 +64,14 @@ for pair in $TARGET_VERSIONS; do
   [ -z "$svc" ] && continue
   [ -z "$ver" ] && continue
 
+  # "main" is the bare version of a single-service app (older clients send
+  # it unnamed): it targets the only image in the compose file.
+  if [ "$svc" = "main" ] && [ "$(grep -c '^[[:space:]]*image:' "$TMPFILE")" = 1 ]; then
+    svc=$(grep '^[[:space:]]*image:' "$TMPFILE" | sed 's/.*image:[[:space:]]*//' | tr -d "'\" " \
+      | sed 's/@.*//; s/:[^/:]*$//; s|.*/||')
+    echo "  Service 'main' is the only image: $svc" >&2
+  fi
+
   # Match image lines containing the service name and replace the tag
   # Handles: image: traefik:v3.6
   #          image: ghcr.io/zitadel/zitadel:v4.12.3
