@@ -438,9 +438,11 @@ async function runComposeEnv(
     libraryContent,
     outputs: [
       "refresh_status",
-      "refresh_compose_file",
-      "refresh_restarted",
-      "refresh_detail",
+      ...optionalOutputs(
+        "refresh_compose_file",
+        "refresh_restarted",
+        "refresh_detail",
+      ),
     ],
   };
   const ve = new VeExecution(
@@ -501,7 +503,10 @@ async function runLxcConfigEnv(
     execute_on: "ve",
     script: "refresh-lxc-config-env.sh",
     scriptContent: substituted,
-    outputs: ["refresh_status", "refresh_needs_restart", "refresh_detail"],
+    outputs: [
+      "refresh_status",
+      ...optionalOutputs("refresh_needs_restart", "refresh_detail"),
+    ],
   };
   const ve = new VeExecution(
     [cmd],
@@ -579,7 +584,10 @@ async function runOnStartScriptEnv(
     script: "refresh-on-start-env.sh",
     scriptContent: substituted,
     libraryContent,
-    outputs: ["refresh_status", "refresh_restarted", "refresh_detail"],
+    outputs: [
+      "refresh_status",
+      ...optionalOutputs("refresh_restarted", "refresh_detail"),
+    ],
   };
   const ve = new VeExecution(
     [cmd],
@@ -650,7 +658,10 @@ async function runEnvFile(
     execute_on: "ve",
     script: "refresh-env-file.sh",
     scriptContent: substituted,
-    outputs: ["refresh_status", "refresh_restarted", "refresh_detail"],
+    outputs: [
+      "refresh_status",
+      ...optionalOutputs("refresh_restarted", "refresh_detail"),
+    ],
   };
   const ve = new VeExecution(
     [cmd],
@@ -675,6 +686,16 @@ async function runEnvFile(
     };
   }
   return { ok: false, detail: detail || "unknown error" };
+}
+
+/**
+ * Refresh scripts always emit refresh_status; the others only on some paths
+ * (refresh_detail on errors or partial success, refresh_restarted not on
+ * early failures). Declared optional so a successful run does not trip the
+ * missing-outputs check.
+ */
+function optionalOutputs(...ids: string[]): { id: string; optional: true }[] {
+  return ids.map((id) => ({ id, optional: true as const }));
 }
 
 /**
