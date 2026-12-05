@@ -14,6 +14,14 @@ export interface OidcConfig {
   clientId: string;
   callbackUrl: string;
   requiredRole?: string;
+  /**
+   * Project role that admits a JWT to the stack-refresh endpoints only
+   * (POST /api/stack/:id/refresh-preview and /refresh). Meant for machine
+   * users that rotate a stack value and push it to the containers, without
+   * read access to stacks or any other API. Env OIDC_STACK_REFRESH_ROLE,
+   * default "stack-refresh"; set it to an empty string to turn it off.
+   */
+  stackRefreshRole?: string;
 }
 
 function serializeError(err: unknown): Record<string, unknown> {
@@ -94,6 +102,10 @@ export async function initOidc(): Promise<OidcConfig | null> {
     const result: OidcConfig = { config, issuerUrl, clientId, callbackUrl };
     if (requiredRole) {
       result.requiredRole = requiredRole;
+    }
+    const stackRefreshRole = process.env.OIDC_STACK_REFRESH_ROLE ?? "stack-refresh";
+    if (stackRefreshRole) {
+      result.stackRefreshRole = stackRefreshRole;
     }
     return result;
   } catch (err) {

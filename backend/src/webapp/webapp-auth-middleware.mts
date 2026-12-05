@@ -17,6 +17,70 @@ const PUBLIC_PATHS = [
   "/api/version",
 ];
 
+// Endpoints a token with only the stack-refresh role may call. Both answer
+// with targets and hashes only, never with stack values.
+const STACK_REFRESH_PATH = /^\/api\/stack\/[^/]+\/(refresh-preview|refresh)$/;
+
+export type JwtAccessDecision =
+  | { allow: true }
+  | { allow: false; error: string };
+
+/**
+ * True when the JWT carries `role` in one of Zitadel's project role claims:
+ * urn:zitadel:iam:org:project:roles (authorization_code flow) or
+ * urn:zitadel:iam:org:project:{projectId}:roles (client_credentials flow).
+ */
+export function hasProjectRole(
+  payload: Record<string, unknown>,
+  role: string,
+): boolean {
+  for (const [key, value] of Object.entries(payload)) {
+    if (
+      key.startsWith(ZITADEL_ROLES_CLAIM_PREFIX) &&
+      key.endsWith(":roles") &&
+      value &&
+      typeof value === "object" &&
+      role in (value as Record<string, unknown>)
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Decides what a verified JWT may do.
+ * - With the required role (or when none is configured): everything.
+ * - With only the stack-refresh role: POST to the stack-refresh endpoints,
+ *   nothing else. This also holds when no required role is configured, so a
+ *   scoped machine user never gets full access by accident.
+ */
+export function decideJwtAccess(
+  payload: Record<string, unknown>,
+  oidcConfig: Pick<OidcConfig, "requiredRole" | "stackRefreshRole">,
+  method: string,
+  fullPath: string,
+): JwtAccessDecision {
+  const { requiredRole, stackRefreshRole } = oidcConfig;
+  const hasRequired = requiredRole
+    ? hasProjectRole(payload, requiredRole)
+    : false;
+  if (hasRequired) return { allow: true };
+
+  if (stackRefreshRole && hasProjectRole(payload, stackRefreshRole)) {
+    if (method === "POST" && STACK_REFRESH_PATH.test(fullPath)) {
+      return { allow: true };
+    }
+    return {
+      allow: false,
+      error: `Role '${stackRefreshRole}' only allows POST /api/stack/:id/refresh-preview and /refresh`,
+    };
+  }
+
+  if (!requiredRole) return { allow: true };
+  return { allow: false, error: `Required role: '${requiredRole}'` };
+}
+
 interface AuthSession {
   authenticated?: boolean;
   oidcReturnTo?: string;
@@ -66,32 +130,18 @@ export function createAuthMiddleware(
           issuer: oidcConfig.issuerUrl,
         });
 
-        // Role check — Zitadel uses project-specific claim keys:
-        // urn:zitadel:iam:org:project:roles (authorization_code flow)
-        // urn:zitadel:iam:org:project:{projectId}:roles (client_credentials flow)
-        if (oidcConfig.requiredRole) {
-          let hasRole = false;
-          for (const [key, value] of Object.entries(payload)) {
-            if (
-              key.startsWith(ZITADEL_ROLES_CLAIM_PREFIX) &&
-              key.endsWith(":roles") &&
-              value &&
-              typeof value === "object" &&
-              oidcConfig.requiredRole in (value as Record<string, unknown>)
-            ) {
-              hasRole = true;
-              break;
-            }
-          }
-          if (!hasRole) {
-            logger.warn(
-              `[auth] JWT denied: missing role '${oidcConfig.requiredRole}' for sub=${payload.sub}`,
-            );
-            res
-              .status(403)
-              .json({ error: `Required role: '${oidcConfig.requiredRole}'` });
-            return;
-          }
+        const decision = decideJwtAccess(
+          payload,
+          oidcConfig,
+          req.method,
+          req.baseUrl + req.path,
+        );
+        if (decision.allow === false) {
+          logger.warn(
+            `[auth] JWT denied for sub=${payload.sub}: ${decision.error}`,
+          );
+          res.status(403).json({ error: decision.error });
+          return;
         }
 
         next();
