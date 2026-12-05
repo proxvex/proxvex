@@ -12,6 +12,8 @@
       "script": "svc-upgrade-docker-compose.sh",
       "description": "Stop, pull, and restart Docker Compose services",
       "library": [
+        "versions.sh",
+        "versions-local.sh",
         "compose-ipv6.sh"
       ]
     }

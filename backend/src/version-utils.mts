@@ -62,11 +62,25 @@ export function parseVersionString(
  * Merges image names from a compose file into parsed service versions.
  * composeImages maps service name → full image (e.g. "traefik" → "traefik",
  * "zitadel" → "ghcr.io/zitadel/zitadel").
+ *
+ * A single-service compose app stores a bare version in its notes, which
+ * parses as service "main". It takes the name of the only compose image, so
+ * an upgrade's target_versions ("cloudflared=latest") matches the image line.
  */
 export function mergeComposeImages(
   services: IServiceVersion[],
   composeImages: Record<string, string>,
 ): IServiceVersion[] {
+  const composeNames = Object.keys(composeImages);
+  if (
+    services.length === 1 &&
+    services[0]!.service === "main" &&
+    composeNames.length === 1
+  ) {
+    const name = composeNames[0]!;
+    const main = services[0]!;
+    return [{ ...main, service: name, image: main.image || composeImages[name]! }];
+  }
   return services.map((svc) => {
     if (svc.image) return svc;
     const img = composeImages[svc.service];
