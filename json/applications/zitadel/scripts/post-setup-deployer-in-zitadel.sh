@@ -257,6 +257,18 @@ else
   echo "Roles already exist (found: ${EXISTING_ROLE}), skipping" >&2
 fi
 
+# Scoped role for machine users that may only call the deployer's
+# stack-refresh endpoints (webapp-auth-middleware.mts decideJwtAccess).
+# Ensured on its own so clusters bootstrapped before this role get it on
+# re-run. AlreadyExists on re-run is fine.
+if printf '%s' "$ROLES_RESPONSE" | grep -q '"key": *"stack-refresh"'; then
+  echo "Role stack-refresh already exists" >&2
+else
+  zitadel_api POST "/management/v1/projects/${PROJECT_ID}/roles" \
+    "{\"roleKey\":\"stack-refresh\",\"displayName\":\"Stack refresh only\",\"group\":\"deployer\"}" >/dev/null || true
+  echo "  Ensured role: stack-refresh" >&2
+fi
+
 # --- 3. Find or create OIDC app ---
 echo "Searching for OIDC app '${OIDC_APP_NAME}'..." >&2
 APP_RESPONSE=$(zitadel_api POST "/management/v1/projects/${PROJECT_ID}/apps/_search" \

@@ -154,13 +154,16 @@ describe("Stack API", () => {
     });
 
     it("returns stack by id", async () => {
-      await request(app)
+      // Assert the create explicitly: a failed POST otherwise only shows up
+      // as a confusing 404 on the GET below.
+      const created = await request(app)
         .post(ApiUri.Stacks)
         .send({
           name: "My Stack",
           stacktype: "audio",
           entries: [{ name: "duration", value: 180 }],
         });
+      expect(created.status, JSON.stringify(created.body)).toBe(200);
 
       const res = await request(app).get(
         ApiUri.Stack.replace(":id", "audio_My Stack"),
